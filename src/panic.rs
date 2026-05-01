@@ -285,24 +285,20 @@ mod catch_impl {
                 match &self.state {
                     HookState::NoPanic => {
                         if can_unwind(info) {
-                            eprintln!("NoPanic can unwind");
                             self.state = HookState::Panic(panic_from_hook_info(info, &self.config));
                             NextHook::Break
                         } else {
-                            eprintln!("NoPanic no unwind");
                             self.state = HookState::NoUnwind;
                             NextHook::PrevInstalledHook
                         }
                     }
                     HookState::Panic(panic) => {
-                        eprintln!("Panic");
                         // Means we encountered new panic while already unwinding
                         print_panic_in_hook(panic);
                         self.state = HookState::NoUnwind;
                         NextHook::PrevInstalledHook
                     }
                     HookState::NoUnwind => {
-                        eprintln!("NoUnwind");
                         NextHook::PrevInstalledHook
                     }
                 }
@@ -516,9 +512,15 @@ mod tests {
             + 2..];
         let panic_message: Option<&str> = panic_message.into();
 
-        let panic_prefix = format!("thread '{thread_name}' panicked at");
-        let string = if let Some(next) = string.find(&panic_prefix) {
-            &string[next + panic_prefix.len()..]
+        // handles both the old format and newer Rust formats
+        let panic_prefix_start = format!("thread '{thread_name}'");
+        let string = if let Some(next) = string.find(&panic_prefix_start) {
+            let tail = &string[next + panic_prefix_start.len()..];
+            if let Some(panicked_at) = tail.find("panicked at") {
+                &tail[panicked_at + "panicked at".len()..]
+            } else {
+                return init_string;
+            }
         } else {
             return init_string;
         };
